@@ -5,3 +5,6 @@
 # public and served by Pages, so only the Books page itself is tracked here.
 /books/*
 !/books/index.html
+
+# Wrangler's local state and build cache (cloudflare/*/.wrangler/)
+.wrangler/
