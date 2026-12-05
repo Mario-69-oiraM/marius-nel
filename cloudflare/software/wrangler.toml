@@ -1,0 +1,31 @@
+# Private downloads at /software — see docs/deploy-runbook.md,
+# "Private downloads at /software".
+#
+# Deploy from this directory:  wrangler deploy
+
+name = "marius-nel-software"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+
+# Phase A: served on the workers.dev URL, with Cloudflare Access enabled on it
+# (Workers → marius-nel-software → Settings → Domains & Routes → workers.dev →
+# Enable Cloudflare Access). Preview URLs stay off: they would be a second,
+# unprotected way in.
+workers_dev = true
+preview_urls = false
+
+# Phase B, only after marius-nel.com's nameservers are on Cloudflare:
+# routes = [
+#   { pattern = "www.marius-nel.com/software*", zone_name = "marius-nel.com" },
+# ]
+# ...and then set workers_dev = false so there is one way in, not two.
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "marius-nel-software"
+
+[vars]
+# Both are shown in the "Enable Cloudflare Access" dialog. Neither is a secret.
+# Left empty, the Worker refuses every request (fails closed).
+TEAM_DOMAIN = ""   # e.g. https://<your-team>.cloudflareaccess.com
+POLICY_AUD = ""    # Access application AUD tag; comma-separate to allow phase A and B apps
