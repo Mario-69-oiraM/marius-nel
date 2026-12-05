@@ -324,8 +324,102 @@ allows. If a server-side gate is wanted later, it needs a PAT with `workflow`
 scope, which is a credential change for the CTO to weigh, not something this
 repository can fix.
 
+## Private downloads at /software (owner-only setup)
+
+Software downloads for Marius and a few named people, behind a login.
+
+**Why not a folder in this repo:** Pages serves every file in a public repo to
+anyone with the URL, and the repo itself is public. Nothing private may be
+committed here — not even in a folder no page links to.
+
+**Shape:** the files live in a private Cloudflare R2 bucket. A small Worker
+(`cloudflare/software/`) serves them, and Cloudflare Access decides who can sign
+in: an email one-time code to an allow-listed address. The Worker also checks
+the Access token on every request (signature, issuer, audience, expiry), so a
+misrouted or misconfigured request gets a 403 instead of a file. If
+`TEAM_DOMAIN` or `POLICY_AUD` is empty, it refuses everything.
+
+The Worker's own tests need no Cloudflare account:
+
+```sh
+node --test cloudflare/software/test/
+```
+
+### Phase A — works now, no DNS change
+
+Served at `https://marius-nel-software.<account>.workers.dev/software/`. This
+does not touch GoDaddy, Notion or the cutover gates in step 2.
+
+1. Cloudflare dashboard → **R2** → create bucket `marius-nel-software`. Leave
+   public access **off**: no `r2.dev` URL and no custom domain on the bucket.
+   Either would be a way around Access.
+2. **Zero Trust** → pick a team name (free plan, up to 50 users). Under
+   Settings → Authentication, make sure **One-time PIN** is enabled.
+3. From `cloudflare/software/`: `wrangler login`, then `wrangler deploy`. It
+   deploys with empty `TEAM_DOMAIN`/`POLICY_AUD`, so it serves only 403s for now.
+4. Workers → `marius-nel-software` → Settings → Domains & Routes → `workers.dev`
+   → **Enable Cloudflare Access**. The dialog shows `TEAM_DOMAIN` and
+   `POLICY_AUD`; paste both into `wrangler.toml` under `[vars]` and run
+   `wrangler deploy` again. Neither value is a secret.
+5. Zero Trust → Access → Applications → the app that step 4 created → **edit
+   the policy**. The default lets in anyone with an email address in your
+   Cloudflare account. Replace it with *Include → Emails* listing exactly the
+   people allowed, and set the session duration (for example 24h).
+6. Check from a private window: the URL shows the Cloudflare sign-in. An
+   allow-listed email gets a code and then the listing. Any other email gets
+   no code.
+
+**Adding files:**
+
+```sh
+wrangler r2 object put marius-nel-software/<file-name> --file ./<file-name> --remote
+```
+
+Or upload in the dashboard (R2 → bucket → Upload; up to 300 MB per file). Files
+show up in the listing straight away. Delete them with
+`wrangler r2 object delete ... --remote` or in the dashboard.
+
+**Adding or removing people:** edit the Access policy's email list. Revoke a
+session immediately with Zero Trust → My Team → Users → *Revoke*.
+
+### Phase B — at `www.marius-nel.com/software`, after the cutover
+
+This needs Cloudflare to proxy `www.marius-nel.com`, which means moving the
+domain's **nameservers** from GoDaddy to Cloudflare. That is a change to the
+live domain, so it needs the owner's explicit go, like step 2. Do it after the
+cutover has settled, not during it.
+
+1. Add `marius-nel.com` to Cloudflare (free plan). Check every imported record
+   against GoDaddy's zone before switching, **especially MX and TXT (email,
+   SPF, verification)**. A missed MX record breaks email silently. Then change
+   the nameservers at GoDaddy to the two Cloudflare gives you.
+2. Keep `www` (CNAME → `mario-69-oiram.github.io`) on **DNS only** until GitHub
+   shows the certificate issued and HTTPS enforced. Then switch it to
+   **Proxied**, with SSL/TLS mode **Full (strict)**. Proxying before the
+   certificate exists blocks GitHub's certificate issuance.
+3. Zero Trust → Access → Applications → add a self-hosted app for
+   `www.marius-nel.com`, path `software`, with the same email policy. Add its
+   AUD to `POLICY_AUD`, comma-separated after the phase A one.
+4. In `wrangler.toml`, uncomment the `routes` block, then `wrangler deploy`.
+   Check `/software/` on the live domain from a private window. After that, set
+   `workers_dev = false`, remove the phase A AUD and deploy again, so there is
+   only one way in.
+
+**Effect on `check-domain.sh`:** once `www` is proxied, DNS answers with
+Cloudflare A records instead of the CNAME to GitHub, and the script will report
+it as unrecognised. Update the script as part of phase B, before relying on it
+again.
+
+**Rollback for phase B:** delete the Worker route. `/software` then falls
+through to Pages and gets a 404, which reveals no files. Phase A keeps working
+on its own.
+
 ## Cost
 
 $0/month. Public repository plus GitHub Pages plus a Let's Encrypt certificate
 issued by GitHub. The domain registration at GoDaddy is a pre-existing cost and
 is unchanged by any of this.
+
+`/software` also stays within Cloudflare's free tiers: Zero Trust is free for
+up to 50 users, R2 includes 10 GB of storage with no charge for downloads, and
+Workers allows 100k requests a day.

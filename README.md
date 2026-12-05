@@ -17,6 +17,7 @@ assets/js/site.js     theme toggle, mobile nav, scroll spy (no dependencies)
 assets/img/           headshot and favicon
 deploy/CNAME          custom domain, prepared but not active (see the runbook)
 docs/deploy-runbook.md  how this is hosted, published and cut over
+cloudflare/software/   Worker for private downloads at /software, behind Cloudflare Access (see the runbook)
 scripts/verify-site.sh  publish gate — asserts the HTML renders without JS
 scripts/check-domain.sh  cutover check — DNS, TLS, HTTPS enforcement
 scripts/install-hooks.sh  points git at .githooks (run once per clone)
