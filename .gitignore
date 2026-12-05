@@ -1,2 +1,7 @@
 .claude/
 .DS_Store
+
+# Book sources live in the private Mario-69-oiraM/Team-Books repo. This repo is
+# public and served by Pages, so only the Books page itself is tracked here.
+/books/*
+!/books/index.html
